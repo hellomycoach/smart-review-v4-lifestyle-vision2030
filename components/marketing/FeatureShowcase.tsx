@@ -211,7 +211,8 @@ export function FeatureShowcase({ copy }: Props) {
                       src={step.image}
                       alt={step.imageAlt}
                       loading="lazy"
-                      className="mx-auto max-h-[430px] w-full rounded-xl object-contain shadow-[0_18px_40px_-20px_rgba(0,0,0,0.3)]"
+                      style={{ maxHeight: '420px' }}
+                      className="mx-auto w-full rounded-xl object-contain shadow-lg"
                     />
                   </motion.div>
                 </div>

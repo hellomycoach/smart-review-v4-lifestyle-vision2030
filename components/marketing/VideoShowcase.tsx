@@ -36,19 +36,26 @@ export function VideoShowcase({ copy, locale }: Props) {
   return (
     <section
       id="video"
-      className="border-y border-[#E6E0D4] bg-[#F2EFE9] py-20 sm:py-24"
+      className="border-y border-[#E6E0D4] bg-[#F2EFE9] py-16 sm:py-24"
     >
-      <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-6 lg:grid-cols-[360px_1fr] lg:gap-16">
-        {/* Smartphone 9:16 Video Frame */}
+      <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-6 lg:grid-cols-12 lg:gap-14">
+        {/* Smartphone 9:16 Video Frame — strictly capped at 300px wide on all viewports */}
         <motion.div
-          initial={{ opacity: 0, y: 28 }}
+          initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="mx-auto w-full max-w-[320px] lg:max-w-none"
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto w-full lg:col-span-5"
+          style={{ maxWidth: '300px' }}
         >
-          <div className="rounded-[40px] bg-[#171614] p-3 shadow-[0_32px_64px_-24px_rgba(23,22,20,0.34)]">
-            <div className="relative aspect-[9/16] overflow-hidden rounded-[30px] bg-black">
+          <div
+            className="bg-[#171614] p-2.5 shadow-2xl"
+            style={{ borderRadius: '38px' }}
+          >
+            <div
+              className="relative w-full overflow-hidden bg-black"
+              style={{ aspectRatio: '9 / 16', borderRadius: '28px' }}
+            >
               <video
                 ref={videoRef}
                 controls
@@ -71,15 +78,16 @@ export function VideoShowcase({ copy, locale }: Props) {
 
         {/* Right: 3D Character Chapters */}
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-7"
         >
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#B45309]">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#B45309]">
             {copy.eyebrow}
           </p>
-          <h2 className="font-serif-display mt-3 text-3xl font-normal leading-[1.1] tracking-tight text-[#171614] sm:text-5xl">
+          <h2 className="font-serif-display mt-3 text-3xl font-normal leading-tight tracking-tight text-[#171614] sm:text-5xl">
             {copy.title}
           </h2>
 
@@ -93,13 +101,16 @@ export function VideoShowcase({ copy, locale }: Props) {
                   whileHover={{ x: 4 }}
                   whileTap={{ scale: 0.99 }}
                   onClick={() => handleChapterClick(idx, chapter.timeSec)}
-                  className={`group relative grid w-full grid-cols-[72px_1fr_auto] items-center gap-4 rounded-2xl border p-3.5 text-left transition-colors ${
+                  className={`group relative flex w-full items-center gap-4 rounded-2xl border p-3.5 text-left transition-colors ${
                     isActive
-                      ? 'border-[#14532D] bg-white shadow-[0_14px_30px_-20px_rgba(20,83,45,0.45)]'
+                      ? 'border-[#14532D] bg-white shadow-md'
                       : 'border-[#E6E0D4] bg-white/80 hover:border-[#14532D]/50 hover:bg-white'
                   }`}
                 >
-                  <div className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#F2EFE9]">
+                  <div
+                    className="relative shrink-0 overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#F2EFE9]"
+                    style={{ width: '68px', height: '68px' }}
+                  >
                     <img
                       src={chapter.thumb}
                       alt={chapter.title}
@@ -114,16 +125,16 @@ export function VideoShowcase({ copy, locale }: Props) {
                     </span>
                   </div>
 
-                  <div>
-                    <h3 className="text-base font-bold text-[#171614]">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-bold text-[#171614] sm:text-base">
                       {chapter.title}
                     </h3>
-                    <p className="mt-1 text-sm leading-snug text-[#57534E]">
+                    <p className="mt-1 text-xs leading-snug text-[#57534E] sm:text-sm">
                       {chapter.description}
                     </p>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 self-start rounded-full bg-[#FEF3C7] px-2.5 py-1 text-xs font-bold text-[#92400E]">
+                  <span className="inline-flex shrink-0 items-center gap-1 self-start rounded-full bg-[#FEF3C7] px-2.5 py-1 text-xs font-bold text-[#92400E]">
                     <Play className="h-3 w-3 fill-current" />
                     {chapter.timeLabel}
                   </span>
