@@ -1,10 +1,6 @@
 import type { Metadata } from 'next';
 
-type Props = {
-  params: { phone: string };
-};
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata(): Promise<Metadata> {
   const title = `Carte de Fidélité VIP`;
   const description = `Présentez votre carte en caisse pour accumuler vos tampons et débloquer vos cadeaux VIP !`;
 

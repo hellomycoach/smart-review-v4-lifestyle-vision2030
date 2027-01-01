@@ -30,9 +30,10 @@ function extractInstance(row: any): string {
  */
 export async function GET(
   request: NextRequest,
-  context: { params: { phone: string } }
+  context: { params: Promise<{ phone: string }> }
 ) {
-  const rawPhone = decodeURIComponent(context.params?.phone || '');
+  const { phone } = await context.params;
+  const rawPhone = decodeURIComponent(phone || '');
   const cleanPhone = rawPhone.replace(/[^0-9]/g, '');
 
   if (cleanPhone.length < 6 || cleanPhone.length > 20) {
