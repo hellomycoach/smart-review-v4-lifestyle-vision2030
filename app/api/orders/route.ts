@@ -1,14 +1,31 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import crypto from 'crypto';
+import { serverConfig } from '@/lib/config';
+import {
+  checkStoreOpenStatus,
+  fetchNocoRecords,
+  sanitizeInstanceName,
+} from '@/lib/nocodb';
+import {
+  getVerifiedKdsSession,
+  getVerifiedManagerSession,
+} from '@/lib/auth';
 
-const N8N_CREATE_ORDER_API = "https://n8n.srv821341.hstgr.cloud/webhook/create-table-order";
-const N8N_UPDATE_STATUS_API = "https://n8n.srv821341.hstgr.cloud/webhook/update-order-status";
+export const dynamic = 'force-dynamic';
 
-// Double persistance : dans le répertoire OS (/tmp) qui survit aux git pull / npm run build + dans le projet
-const PRIMARY_DB_FILE = path.join(os.tmpdir(), 'sr_orders_db_v5.json');
-const SECONDARY_DB_FILE = path.join(process.cwd(), '.orders_db.json');
+const VALID_STATUSES = ['recue', 'en_cuisine', 'prete', 'servie'] as const;
+type OrderStatus = (typeof VALID_STATUSES)[number];
+
+const VALID_PAYMENT_METHODS = new Set([
+  'apple_pay',
+  'google_pay',
+  'card',
+  'counter',
+  'cash',
+]);
 
 interface StoredOrder {
   order_id: string;
@@ -24,242 +41,329 @@ interface StoredOrder {
   total_amount: number;
   currency: string;
   payment_method: string;
-  status: 'recue' | 'en_cuisine' | 'prete' | 'servie';
+  status: OrderStatus;
   timestamp: string;
 }
 
-// Helpers lecture/écriture persistante protégée
+function getOrdersDbFilePath(): string {
+  return serverConfig.ordersDbPath || path.join(os.tmpdir(), 'sr_orders_db_v5.json');
+}
+
 function getStoredOrders(): StoredOrder[] {
-  // 1. Essayer depuis le stockage système /tmp (persistant aux redéploiements)
+  const filePath = getOrdersDbFilePath();
   try {
-    if (fs.existsSync(PRIMARY_DB_FILE)) {
-      const data = fs.readFileSync(PRIMARY_DB_FILE, 'utf-8');
+    if (fs.existsSync(filePath)) {
+      const data = fs.readFileSync(filePath, 'utf-8');
       const parsed = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
-  } catch (e) {}
-
-  // 2. Essayer depuis le fichier local projet
-  try {
-    if (fs.existsSync(SECONDARY_DB_FILE)) {
-      const data = fs.readFileSync(SECONDARY_DB_FILE, 'utf-8');
-      const parsed = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch (e) {}
-
+  } catch (err) {
+    console.error('[api/orders] Failed reading local order cache:', err);
+  }
   return [];
 }
 
-function saveStoredOrders(orders: StoredOrder[]) {
+/**
+ * Atomic file write (write to sibling temp file + rename) to prevent corruption
+ * under concurrent requests.
+ */
+function saveStoredOrders(orders: StoredOrder[]): void {
+  const filePath = getOrdersDbFilePath();
+  const dir = path.dirname(filePath);
+  const tmpFile = path.join(
+    dir,
+    `.sr_orders_${process.pid}_${crypto.randomBytes(4).toString('hex')}.tmp`
+  );
   const jsonStr = JSON.stringify(orders.slice(0, 200), null, 2);
-  
-  // Écrire dans /tmp (survit à npm run build et git pull)
-  try {
-    fs.writeFileSync(PRIMARY_DB_FILE, jsonStr, 'utf-8');
-  } catch (e) {}
 
-  // Écrire dans le projet
   try {
-    fs.writeFileSync(SECONDARY_DB_FILE, jsonStr, 'utf-8');
-  } catch (e) {}
-}
-
-const NOCODB_HOST = "srv821341.hstgr.cloud";
-const NOCODB_PORT = 8086;
-const NOCODB_TOKEN = "nc_pat_6hZw4JgAjaFFfNbC7ui1IP4nuCi1mWWWq816JqFs";
-const RESTAURANTS_TABLE_ID = "mnq99g2rb63ja4i";
-const ORDERS_TABLE_ID = "mni5io8ofzftnc4";
-
-// Récupérer les commandes depuis NocoDB
-async function fetchNocoOrders(instance?: string): Promise<StoredOrder[]> {
-  try {
-    let url = `http://${NOCODB_HOST}:${NOCODB_PORT}/api/v2/tables/${ORDERS_TABLE_ID}/records?limit=200&sort=-Id`;
-    if (instance) {
-      url += `&where=(instance_name,eq,${instance.trim().toLowerCase()})`;
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
     }
-    const res = await fetch(url, {
-      headers: { 'xc-token': NOCODB_TOKEN },
-      cache: 'no-store'
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const list = Array.isArray(data) ? data : (data.list || []);
-
-    return list.map((r: any) => {
-      let parsedItems = [];
-      try {
-        parsedItems = typeof r.items_json === 'string' ? JSON.parse(r.items_json) : (r.items_json || []);
-      } catch (e) {}
-
-      return {
-        order_id: r.order_id || `SR-${r.Id}`,
-        instance_name: r.instance_name || 'bos_cafe_moq',
-        restaurant_name: r.restaurant_name || "Bo's Coffee",
-        table_number: String(r.table_number || '01'),
-        customer_phone: r.customer_phone || '',
-        customer_email: r.customer_email || '',
-        customer_name: r.customer_name || 'Guest',
-        items: parsedItems,
-        subtotal: Number(r.total_amount) || 0,
-        tip: 0,
-        total_amount: Number(r.total_amount) || 0,
-        currency: r.currency || 'QAR',
-        payment_method: r.payment_method || 'apple_pay',
-        status: (r.status as any) || 'recue',
-        timestamp: r.CreatedAt || new Date().toISOString()
-      };
-    });
+    fs.writeFileSync(tmpFile, jsonStr, 'utf-8');
+    fs.renameSync(tmpFile, filePath);
   } catch (err) {
-    return [];
+    console.error('[api/orders] Failed saving local order cache:', err);
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {}
   }
 }
 
-// GET /api/orders?instance=doha_pilot OU /api/orders?orderId=SR-123456
-export async function GET(request: Request) {
+async function fetchNocoOrders(instance?: string): Promise<StoredOrder[]> {
+  const cleanInstance = sanitizeInstanceName(instance);
+  const { ok, records } = await fetchNocoRecords(serverConfig.tables.orders, {
+    limit: 200,
+    sort: '-Id',
+    where: cleanInstance ? `(instance_name,eq,${cleanInstance})` : undefined,
+  });
+
+  if (!ok) return [];
+
+  return records.map((r: any) => {
+    let parsedItems: any[] = [];
+    try {
+      parsedItems =
+        typeof r.items_json === 'string'
+          ? JSON.parse(r.items_json)
+          : r.items_json || [];
+    } catch {}
+
+    const statusCandidate = String(r.status || 'recue') as OrderStatus;
+    const status: OrderStatus = VALID_STATUSES.includes(statusCandidate)
+      ? statusCandidate
+      : 'recue';
+
+    return {
+      order_id: String(r.order_id || `SR-${r.Id}`),
+      instance_name: sanitizeInstanceName(r.instance_name) || 'bos_cafe_moq',
+      restaurant_name: String(r.restaurant_name || "Bo's Coffee"),
+      table_number: String(r.table_number || '01'),
+      customer_phone: String(r.customer_phone || ''),
+      customer_email: String(r.customer_email || ''),
+      customer_name: String(r.customer_name || 'Guest'),
+      items: Array.isArray(parsedItems) ? parsedItems : [],
+      subtotal: Number(r.total_amount) || 0,
+      tip: 0,
+      total_amount: Number(r.total_amount) || 0,
+      currency: String(r.currency || 'QAR'),
+      payment_method: String(r.payment_method || 'apple_pay'),
+      status,
+      timestamp: r.CreatedAt || new Date().toISOString(),
+    };
+  });
+}
+
+async function verifyStoreIsOpen(
+  cleanInstance: string
+): Promise<{ allowed: boolean; reason?: string }> {
+  const { ok, records } = await fetchNocoRecords(serverConfig.tables.restaurants, {
+    where: `(instance_name,eq,${cleanInstance})`,
+    limit: 1,
+  });
+
+  // Graceful fallback if NocoDB is temporarily unreachable
+  if (!ok || records.length === 0) return { allowed: true };
+
+  const r = records[0];
+  const status = checkStoreOpenStatus(
+    r.is_accepting_orders,
+    r.opening_time,
+    r.closing_time,
+    r.timezone || 'Asia/Qatar'
+  );
+
+  if (!status.isOpen) {
+    const reason =
+      status.reason === 'manual_closed'
+        ? "Le restaurant n'accepte pas de commandes actuellement (fermeture manuelle)."
+        : `Cuisine fermée. Horaires : ${status.openingTime} - ${status.closingTime} (${status.timezone})`;
+    return { allowed: false, reason };
+  }
+
+  return { allowed: true };
+}
+
+function isAuthorizedForInstance(
+  request: NextRequest,
+  cleanInstance: string
+): boolean {
+  if (getVerifiedManagerSession(request)) return true;
+  if (cleanInstance && getVerifiedKdsSession(request, cleanInstance)) return true;
+  return false;
+}
+
+// GET /api/orders?orderId=SR-123456 (public single-order tracker)
+// OR  /api/orders?instance=bos_cafe_moq (authenticated KDS / Manager only)
+export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const instance = searchParams.get('instance')?.toLowerCase();
-  const orderId = searchParams.get('orderId');
+  const cleanInstance = sanitizeInstanceName(searchParams.get('instance'));
+  const rawOrderId = (searchParams.get('orderId') || '').trim();
+
+  // Mode 1: Single-order tracking for the customer's own smartphone
+  if (rawOrderId) {
+    if (!/^[A-Za-z0-9_-]{3,40}$/.test(rawOrderId)) {
+      return NextResponse.json(
+        { success: false, error: 'Identifiant de commande invalide' },
+        { status: 400 }
+      );
+    }
+
+    const localOrders = getStoredOrders();
+    const localMatch = localOrders.find(
+      (o) => o.order_id.toLowerCase() === rawOrderId.toLowerCase()
+    );
+    if (localMatch) {
+      return NextResponse.json(
+        { success: true, order: localMatch },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
+    const nocoOrders = await fetchNocoOrders(cleanInstance || undefined);
+    const nocoMatch = nocoOrders.find(
+      (o) => o.order_id.toLowerCase() === rawOrderId.toLowerCase()
+    );
+    if (nocoMatch) {
+      return NextResponse.json(
+        { success: true, order: nocoMatch },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
+    return NextResponse.json(
+      { success: true, order: { order_id: rawOrderId, status: 'recue' } },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
+  }
+
+  // Mode 2: KDS / Manager order list — MUST be authenticated
+  if (!isAuthorizedForInstance(request, cleanInstance)) {
+    return NextResponse.json(
+      { success: false, error: 'Authentification KDS ou Manager requise' },
+      { status: 401, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
+  }
+
+  // Listing all restaurants without an instance filter is admin-only
+  if (!cleanInstance) {
+    const mgr = getVerifiedManagerSession(request);
+    if (!mgr || mgr.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Paramètre instance requis' },
+        { status: 400 }
+      );
+    }
+  }
 
   const localOrders = getStoredOrders();
-  let nocoOrders: StoredOrder[] = [];
+  const nocoOrders = await fetchNocoOrders(cleanInstance || undefined);
 
-  try {
-    nocoOrders = await fetchNocoOrders(instance);
-  } catch (e) {}
-
-  // Fusionner les commandes locales et NocoDB sans doublons
   const orderMap = new Map<string, StoredOrder>();
-  localOrders.forEach(o => orderMap.set(o.order_id.toLowerCase(), o));
-  nocoOrders.forEach(o => {
+  localOrders.forEach((o) => orderMap.set(o.order_id.toLowerCase(), o));
+  nocoOrders.forEach((o) => {
     if (!orderMap.has(o.order_id.toLowerCase())) {
       orderMap.set(o.order_id.toLowerCase(), o);
     }
   });
 
-  const allOrders = Array.from(orderMap.values()).sort((a, b) => {
-    return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
-  });
+  const allOrders = Array.from(orderMap.values()).sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
 
-  // Si on cherche le statut d'une commande précise (pour le smartphone client)
-  if (orderId) {
-    const order = allOrders.find(o => o.order_id.toLowerCase() === orderId.toLowerCase());
-    if (order) {
-      return NextResponse.json({ success: true, order });
-    }
-    return NextResponse.json({ success: true, order: { order_id: orderId, status: 'recue' } });
-  }
+  const filtered = cleanInstance
+    ? allOrders.filter(
+        (o) =>
+          o.instance_name.toLowerCase() === cleanInstance ||
+          o.instance_name.toLowerCase().includes(cleanInstance)
+      )
+    : allOrders;
 
-  // Si on cherche les commandes d'une instance pour l'écran cuisine KDS / Manager
-  if (instance) {
-    const filtered = allOrders.filter(o => 
-      o.instance_name.toLowerCase().includes(instance) || instance.includes(o.instance_name.toLowerCase())
-    );
-    return NextResponse.json({ success: true, orders: filtered });
-  }
-
-  return NextResponse.json({ success: true, orders: allOrders });
+  return NextResponse.json(
+    { success: true, orders: filtered },
+    { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+  );
 }
 
-// Vérification serveur si les commandes sont acceptées
-async function verifyStoreIsOpen(instanceName: string): Promise<{ allowed: boolean; reason?: string }> {
+// POST /api/orders (Customer submits a new table order)
+export async function POST(request: NextRequest) {
   try {
-    const cleanInstance = instanceName.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    const res = await fetch(
-      `http://${NOCODB_HOST}:${NOCODB_PORT}/api/v2/tables/${RESTAURANTS_TABLE_ID}/records?where=(instance_name,eq,${cleanInstance})&limit=1`,
-      {
-        headers: { 'xc-token': NOCODB_TOKEN },
-        cache: 'no-store'
-      }
-    );
-    if (!res.ok) return { allowed: true }; // En cas d'indisponibilité réseau, autoriser par secours
-    const data = await res.json();
-    const records = Array.isArray(data) ? data : (data.list || []);
-    if (records.length === 0) return { allowed: true };
-
-    const r = records[0];
-
-    // 1. Interrupteur manuel
-    if (r.is_accepting_orders === false || r.is_accepting_orders === 0) {
-      return { allowed: false, reason: "Le restaurant n'accepte pas de commandes actuellement (fermeture manuelle)." };
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { success: false, error: 'Payload JSON invalide' },
+        { status: 400 }
+      );
     }
 
-    // 2. Horaires réguliers
-    if (r.opening_time && r.closing_time) {
-      const timeZone = r.timezone || 'Asia/Qatar';
-      const formatter = new Intl.DateTimeFormat('en-US', {
-        timeZone,
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      });
-      const localTimeStr = formatter.format(new Date());
-      const [currH, currM] = localTimeStr.split(':').map(Number);
-      const currentMinutes = currH * 60 + currM;
+    const cleanInstance =
+      sanitizeInstanceName(body.instance_name) || 'bos_cafe_moq';
 
-      const [openH, openM] = r.opening_time.split(':').map(Number);
-      const openMinutes = openH * 60 + openM;
-
-      const [closeH, closeM] = r.closing_time.split(':').map(Number);
-      const closeMinutes = closeH * 60 + closeM;
-
-      if (openMinutes <= closeMinutes) {
-        if (currentMinutes < openMinutes || currentMinutes >= closeMinutes) {
-          return { allowed: false, reason: `Cuisine fermée. Horaires : ${r.opening_time} - ${r.closing_time} (${timeZone})` };
-        }
-      } else {
-        if (currentMinutes < openMinutes && currentMinutes >= closeMinutes) {
-          return { allowed: false, reason: `Cuisine fermée. Horaires : ${r.opening_time} - ${r.closing_time} (${timeZone})` };
-        }
-      }
+    // Validate items
+    if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 100) {
+      return NextResponse.json(
+        { success: false, error: 'Le panier doit contenir entre 1 et 100 articles' },
+        { status: 400 }
+      );
     }
 
-    return { allowed: true };
-  } catch (err) {
-    console.error('Erreur vérification horaire serveur:', err);
-    return { allowed: true };
-  }
-}
+    const subtotal = Number(body.subtotal);
+    const tip = Number(body.tip ?? 0);
+    const totalAmount = Number(body.total_amount);
 
-// POST /api/orders (Création d'une nouvelle commande par le client)
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const instance = (body.instance_name || 'bos_cafe_moq').toLowerCase();
+    if (
+      !Number.isFinite(subtotal) ||
+      subtotal < 0 ||
+      !Number.isFinite(tip) ||
+      tip < 0 ||
+      !Number.isFinite(totalAmount) ||
+      totalAmount < 0
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Montants de commande invalides' },
+        { status: 400 }
+      );
+    }
 
-    // VÉRIFICATION ANTI-FRAUDE SERVEUR : Le restaurant est-il ouvert ?
-    const check = await verifyStoreIsOpen(instance);
+    const paymentMethod = String(body.payment_method || 'counter').toLowerCase();
+    if (!VALID_PAYMENT_METHODS.has(paymentMethod)) {
+      return NextResponse.json(
+        { success: false, error: 'Moyen de paiement non supporté' },
+        { status: 400 }
+      );
+    }
+
+    // Server-side business-hours & kill-switch enforcement
+    const check = await verifyStoreIsOpen(cleanInstance);
     if (!check.allowed) {
       return NextResponse.json(
-        { 
-          success: false, 
-          error: 'STORE_CLOSED', 
-          message: check.reason || "La cuisine est actuellement fermée pour la prise de commandes." 
-        }, 
+        {
+          success: false,
+          error: 'STORE_CLOSED',
+          message:
+            check.reason ||
+            'La cuisine est actuellement fermée pour la prise de commandes.',
+        },
         { status: 403 }
       );
     }
 
+    const rawOrderId =
+      typeof body.order_id === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(body.order_id)
+        ? body.order_id
+        : `SR-${crypto.randomInt(100000, 999999)}`;
+
+    const sanitizedItems = body.items.map((item: any) => ({
+      id: String(item?.id || '').slice(0, 80),
+      name: String(item?.name || 'Item').slice(0, 160),
+      quantity: Math.max(1, Math.min(99, Math.floor(Number(item?.quantity) || 1))),
+      options: Array.isArray(item?.options)
+        ? item.options.slice(0, 20).map((o: unknown) => String(o).slice(0, 120))
+        : [],
+      special_instructions: String(item?.special_instructions || '').slice(0, 300),
+      price: Math.max(0, Number(item?.price) || 0),
+    }));
+
     const newOrder: StoredOrder = {
-      order_id: body.order_id || `SR-${Math.floor(100000 + Math.random() * 900000)}`,
-      instance_name: instance,
-      restaurant_name: body.restaurant_name || 'Lusail Courtyard Café',
-      table_number: String(body.table_number || '01'),
-      customer_phone: body.customer_phone || '',
-      customer_email: body.customer_email || '',
-      customer_name: body.customer_name || 'Guest',
-      items: body.items || [],
-      subtotal: Number(body.subtotal) || 0,
-      tip: Number(body.tip) || 0,
-      total_amount: Number(body.total_amount) || 0,
-      currency: body.currency || 'QAR',
-      payment_method: body.payment_method || 'counter',
+      order_id: rawOrderId,
+      instance_name: cleanInstance,
+      restaurant_name: String(body.restaurant_name || 'Restaurant').slice(0, 120),
+      table_number: String(body.table_number || '01').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || '01',
+      customer_phone: String(body.customer_phone || '').slice(0, 30),
+      customer_email: String(body.customer_email || '').slice(0, 120),
+      customer_name: String(body.customer_name || 'Guest').slice(0, 80),
+      items: sanitizedItems,
+      subtotal,
+      tip,
+      total_amount: totalAmount,
+      currency: String(body.currency || 'QAR').slice(0, 8),
+      payment_method: paymentMethod,
       status: 'recue',
-      timestamp: body.timestamp || new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
 
     const orders = getStoredOrders();
-    const existingIdx = orders.findIndex(o => o.order_id === newOrder.order_id);
+    const existingIdx = orders.findIndex((o) => o.order_id === newOrder.order_id);
     if (existingIdx >= 0) {
       orders[existingIdx] = newOrder;
     } else {
@@ -267,59 +371,94 @@ export async function POST(request: Request) {
     }
     saveStoredOrders(orders);
 
-    // Relais au webhook n8n (NocoDB + WhatsApp)
-    fetch(N8N_CREATE_ORDER_API, {
+    // Non-blocking relay to n8n (NocoDB persistence + WhatsApp notification)
+    fetch(serverConfig.n8n.webhookUrl('createOrder'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newOrder)
-    }).catch(e => console.log('Relais n8n en tâche de fond:', e));
+      body: JSON.stringify(newOrder),
+      signal: AbortSignal.timeout(8000),
+    }).catch((e) => console.error('[api/orders] n8n createOrder relay failed:', e));
 
     return NextResponse.json({ success: true, order: newOrder });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch (error) {
+    console.error('[api/orders] POST error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Erreur lors de la création de la commande' },
+      { status: 500 }
+    );
   }
 }
 
-// PATCH /api/orders (Mise à jour du statut par la cuisine)
-export async function PATCH(request: Request) {
+// PATCH /api/orders (Authenticated KDS / Manager updates order status)
+export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { order_id, status } = body;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { success: false, error: 'Payload JSON invalide' },
+        { status: 400 }
+      );
+    }
 
-    if (!order_id || !status) {
-      return NextResponse.json({ success: false, error: 'order_id et status requis' }, { status: 400 });
+    const order_id = String(body.order_id || '').trim();
+    const status = String(body.status || '').trim() as OrderStatus;
+    const cleanInstance = sanitizeInstanceName(body.instance || body.instance_name);
+
+    if (!order_id || !VALID_STATUSES.includes(status)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `order_id et status valide (${VALID_STATUSES.join(', ')}) requis`,
+        },
+        { status: 400 }
+      );
     }
 
     const orders = getStoredOrders();
-    const order = orders.find(o => o.order_id === order_id);
-    if (order) {
-      order.status = status;
+    const existingOrder = orders.find((o) => o.order_id === order_id);
+    const targetInstance = existingOrder?.instance_name || cleanInstance;
+
+    // Require verified KDS cookie for targetInstance OR verified Manager/Admin cookie
+    if (!isAuthorizedForInstance(request, targetInstance)) {
+      return NextResponse.json(
+        { success: false, error: 'Authentification KDS ou Manager requise' },
+        { status: 401 }
+      );
+    }
+
+    if (existingOrder) {
+      existingOrder.status = status;
     } else {
       orders.unshift({
         order_id,
-        instance_name: body.instance_name || 'doha_pilot',
-        restaurant_name: body.restaurant_name || '',
-        table_number: String(body.table_number || ''),
+        instance_name: targetInstance || 'doha_pilot',
+        restaurant_name: String(body.restaurant_name || '').slice(0, 120),
+        table_number: String(body.table_number || '').slice(0, 20),
         items: [],
         subtotal: 0,
         total_amount: 0,
         currency: 'QAR',
         payment_method: 'counter',
-        status: status,
-        timestamp: new Date().toISOString()
+        status,
+        timestamp: new Date().toISOString(),
       });
     }
     saveStoredOrders(orders);
 
-    // Relais à n8n pour mise à jour NocoDB
-    fetch(N8N_UPDATE_STATUS_API, {
+    // Non-blocking relay to n8n to sync status in NocoDB
+    fetch(serverConfig.n8n.webhookUrl('updateStatus'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order_id, status })
-    }).catch(() => {});
+      body: JSON.stringify({ order_id, status }),
+      signal: AbortSignal.timeout(8000),
+    }).catch((e) => console.error('[api/orders] n8n updateStatus relay failed:', e));
 
     return NextResponse.json({ success: true, order_id, status });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch (error) {
+    console.error('[api/orders] PATCH error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Erreur lors de la mise à jour du statut' },
+      { status: 500 }
+    );
   }
 }

@@ -1,9 +1,14 @@
 const http = require('http');
 
-const NOCODB_HOST = "srv821341.hstgr.cloud";
-const NOCODB_PORT = 8086;
-const NOCODB_TOKEN = "nc_pat_6hZw4JgAjaFFfNbC7ui1IP4nuCi1mWWWq816JqFs";
-const TABLE_ID = "mo1b63dokvbmjyg"; // menu_Items
+const NOCODB_HOST = process.env.NOCODB_HOST || "srv821341.hstgr.cloud";
+const NOCODB_PORT = Number(process.env.NOCODB_PORT || 8086);
+const NOCODB_TOKEN = process.env.NOCODB_TOKEN;
+const TABLE_ID = process.env.NOCODB_TABLE_MENU || "mo1b63dokvbmjyg"; // menu_Items
+
+if (!NOCODB_TOKEN) {
+  console.error("Missing NOCODB_TOKEN environment variable.");
+  process.exit(1);
+}
 
 const items = [
   // ================= 1. SPECIAL FOOD (BREAKFAST & MAINS) =================

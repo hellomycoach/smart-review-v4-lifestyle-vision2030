@@ -453,39 +453,40 @@ export default function SmartReviewDashboard() {
         setLang(savedLang);
       }
 
-      let savedUser = localStorage.getItem('smart_review_session_v4');
-      if (!savedUser) {
-        const oldSession = localStorage.getItem('smart_review_session_v2');
-        if (oldSession) {
-          savedUser = oldSession;
-        }
-      }
-      if (savedUser) {
-        const rawUser = JSON.parse(savedUser);
-        if (rawUser && rawUser.email) {
-          const user = {
-            email: String(rawUser.email || "").trim(),
-            instance_name: parseInstanceName(rawUser.instance_name),
-            restaurant_name: parseInstanceName(rawUser.restaurant_name || rawUser.instance_name),
-            role: (rawUser.role === 'admin' || String(rawUser.email).toLowerCase().includes('jdaproai.com')) ? 'admin' : (rawUser.role || 'manager')
-          };
-          setCurrentUser(user);
-          setSelectedInstance(user.instance_name || 'all_franchise');
-          fetchAllData(user);
-        }
-      }
       const savedResolved = localStorage.getItem('smart_review_resolved_issues');
       if (savedResolved) {
         setResolvedIssues(JSON.parse(savedResolved));
       }
     } catch (e) {
-      console.warn("Session restore error reset:", e);
-      localStorage.removeItem('smart_review_session_v4');
-      localStorage.removeItem('smart_review_session_v2');
+      console.warn("Preferences restore error:", e);
     }
+
+    // Vérifier la session sécurisée côté serveur (cookie HttpOnly signé HMAC)
+    fetch('/api/auth/manager', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.authenticated && data?.user) {
+          const user = {
+            email: String(data.user.email || '').trim(),
+            instance_name: parseInstanceName(data.user.instance_name),
+            restaurant_name: parseInstanceName(
+              data.user.restaurant_name || data.user.instance_name
+            ),
+            role: data.user.role === 'admin' ? 'admin' : 'manager',
+          };
+          setCurrentUser(user);
+          setSelectedInstance(user.instance_name || 'all_franchise');
+          fetchAllData(user);
+        } else {
+          // Nettoyer d'éventuelles anciennes sessions non signées
+          localStorage.removeItem('smart_review_session_v4');
+          localStorage.removeItem('smart_review_session_v2');
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  // 2. Connexion Managériale Dynamique
+  // 2. Connexion Managériale Sécurisée (cookie HttpOnly signé côté serveur)
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
@@ -495,7 +496,7 @@ export default function SmartReviewDashboard() {
     const cleanPassword = passwordInput.trim();
 
     try {
-      const res = await fetch(N8N_LOGIN_API, {
+      const res = await fetch('/api/auth/manager', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -504,28 +505,20 @@ export default function SmartReviewDashboard() {
         }),
       });
 
-      const raw = await res.json();
-      const data = Array.isArray(raw) ? raw[0] : raw;
+      const data = await res.json();
 
-      if (data && data.success && data.user) {
-        const instanceName = typeof data.user.instance_name === 'object'
-          ? (data.user.instance_name.instance_name || data.user.instance_name.Id || "")
-          : data.user.instance_name;
-
-        const restaurantName = typeof data.user.restaurant_name === 'object'
-          ? (data.user.restaurant_name.instance_name || data.user.restaurant_name.restaurant_name || instanceName)
-          : (data.user.restaurant_name || instanceName);
-
+      if (res.ok && data && data.success && data.user) {
         const sessionData = {
-          email: data.user.email,
-          instance_name: String(instanceName).trim(),
-          restaurant_name: String(restaurantName).trim(),
-          role: (data.user.role === 'admin' || cleanEmail.includes('jdaproai.com')) ? 'admin' : (data.user.role || 'manager')
+          email: String(data.user.email || cleanEmail).trim(),
+          instance_name: parseInstanceName(data.user.instance_name),
+          restaurant_name: parseInstanceName(
+            data.user.restaurant_name || data.user.instance_name
+          ),
+          role: data.user.role === 'admin' ? 'admin' : 'manager',
         };
 
         setCurrentUser(sessionData);
-        setSelectedInstance(sessionData.instance_name);
-        localStorage.setItem('smart_review_session_v4', JSON.stringify(sessionData));
+        setSelectedInstance(sessionData.instance_name || 'all_franchise');
         await fetchAllData(sessionData);
       } else {
         setLoginError(data?.error || t.loginErrorCreds);
@@ -537,7 +530,10 @@ export default function SmartReviewDashboard() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/manager', { method: 'DELETE' });
+    } catch {}
     localStorage.removeItem('smart_review_session_v4');
     localStorage.removeItem('smart_review_session_v2');
     setCurrentUser(null);

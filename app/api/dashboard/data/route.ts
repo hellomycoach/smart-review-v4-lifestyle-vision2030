@@ -1,68 +1,90 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { serverConfig } from '@/lib/config';
+import {
+  fetchNocoRecords,
+  getFranchiseKey,
+  sanitizeRestaurantForClient,
+} from '@/lib/nocodb';
+import { getVerifiedManagerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-const NOCODB_HOST = "srv821341.hstgr.cloud";
-const NOCODB_PORT = 8086;
-const NOCODB_TOKEN = "nc_pat_6hZw4JgAjaFFfNbC7ui1IP4nuCi1mWWWq816JqFs";
-
-const TABLES = {
-  REVIEWS: "mqw391sapk15dji",     // Avis_Generes
-  LOYALTY: "mf6bfp23nt9wzdh",     // Fidelite_Clients
-  COUPONS: "maodjecat9aqle6",     // Coupons_Gagnes
-  LEADS: "mowwx61li7jbd83",       // Leads_Wifi
-  RESTAURANTS: "mnq99g2rb63ja4i"  // Restaurants
-};
-
-async function fetchNocoTable(tableId: string, limit: number = 500) {
-  try {
-    const url = `http://${NOCODB_HOST}:${NOCODB_PORT}/api/v2/tables/${tableId}/records?sort=-Id&limit=${limit}`;
-    const res = await fetch(url, {
-      headers: {
-        'xc-token': NOCODB_TOKEN
-      },
-      cache: 'no-store'
-    });
-
-    if (!res.ok) {
-      console.error(`Erreur NocoDB pour table ${tableId}: HTTP ${res.status}`);
-      return [];
-    }
-
-    const data = await res.json();
-    return Array.isArray(data) ? data : (data.list || []);
-  } catch (err) {
-    console.error(`Exception NocoDB pour table ${tableId}:`, err);
-    return [];
-  }
+function belongsToFranchise(record: Record<string, any>, franchiseKey: string): boolean {
+  if (!franchiseKey) return false;
+  const candidate =
+    record.instance_name ||
+    record.restaurant_instance ||
+    record.restaurant ||
+    record.Restaurants?.instance_name ||
+    '';
+  return getFranchiseKey(candidate) === franchiseKey;
 }
 
 export async function GET(request: NextRequest) {
-  try {
-    const [reviews, loyalty, coupons, leads, restaurants] = await Promise.all([
-      fetchNocoTable(TABLES.REVIEWS, 1000),
-      fetchNocoTable(TABLES.LOYALTY, 500),
-      fetchNocoTable(TABLES.COUPONS, 500),
-      fetchNocoTable(TABLES.LEADS, 1000),
-      fetchNocoTable(TABLES.RESTAURANTS, 100)
-    ]);
+  // Require verified HMAC-signed Manager/Admin session cookie
+  const session = getVerifiedManagerSession(request);
+  if (!session) {
+    return NextResponse.json(
+      { success: false, error: 'Authentification requise' },
+      { status: 401, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
+  }
 
-    return NextResponse.json({
-      success: true,
-      reviews,
-      loyalty,
-      coupons,
-      leads,
-      restaurants
-    }, {
-      headers: {
-        'Cache-Control': 'no-store, max-age=0'
+  try {
+    const [reviewsRes, loyaltyRes, couponsRes, leadsRes, restaurantsRes] =
+      await Promise.all([
+        fetchNocoRecords(serverConfig.tables.reviews, { sort: '-Id', limit: 1000 }),
+        fetchNocoRecords(serverConfig.tables.loyalty, { sort: '-Id', limit: 500 }),
+        fetchNocoRecords(serverConfig.tables.coupons, { sort: '-Id', limit: 500 }),
+        fetchNocoRecords(serverConfig.tables.leads, { sort: '-Id', limit: 1000 }),
+        fetchNocoRecords(serverConfig.tables.restaurants, { sort: '-Id', limit: 100 }),
+      ]);
+
+    // Always strip sensitive server-only fields (kitchen_pin, passwords, etc.)
+    const safeRestaurants = restaurantsRes.records.map(sanitizeRestaurantForClient);
+
+    const isAdmin = session.role === 'admin';
+    const franchiseKey = getFranchiseKey(session.instance_name);
+
+    const reviews = isAdmin
+      ? reviewsRes.records
+      : reviewsRes.records.filter((r) => belongsToFranchise(r, franchiseKey));
+    const loyalty = isAdmin
+      ? loyaltyRes.records
+      : loyaltyRes.records.filter((r) => belongsToFranchise(r, franchiseKey));
+    const coupons = isAdmin
+      ? couponsRes.records
+      : couponsRes.records.filter((r) => belongsToFranchise(r, franchiseKey));
+    const leads = isAdmin
+      ? leadsRes.records
+      : leadsRes.records.filter((r) => belongsToFranchise(r, franchiseKey));
+    const restaurants = isAdmin
+      ? safeRestaurants
+      : safeRestaurants.filter((r) => belongsToFranchise(r, franchiseKey));
+
+    return NextResponse.json(
+      {
+        success: true,
+        reviews,
+        loyalty,
+        coupons,
+        leads,
+        restaurants,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, max-age=0',
+        },
       }
-    });
-  } catch (error: any) {
-    return NextResponse.json({
-      success: false,
-      error: error.message || "Erreur interne"
-    }, { status: 500 });
+    );
+  } catch (error) {
+    console.error('[api/dashboard/data] Error:', error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Erreur interne lors de la récupération des données',
+      },
+      { status: 500 }
+    );
   }
 }
