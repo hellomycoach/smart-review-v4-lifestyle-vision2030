@@ -5,3 +5,11 @@
 body {
   font-family: 'Cairo', sans-serif;
 }
+
+.font-marketing-sans {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-serif-display {
+  font-family: 'Instrument Serif', Georgia, serif;
+}

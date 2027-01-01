@@ -1,5 +1,17 @@
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-export default function Home() {
-  redirect('/pitch/overview.html');
+export const dynamic = 'force-dynamic';
+
+export default async function Home() {
+  const cookieStore = await cookies();
+  const savedLang = cookieStore.get('sr_lang')?.value;
+  if (savedLang === 'fr' || savedLang === 'en') {
+    redirect(`/${savedLang}`);
+  }
+
+  const headerStore = await headers();
+  const acceptLang = (headerStore.get('accept-language') || '').toLowerCase();
+  const target = acceptLang.startsWith('fr') || acceptLang.includes(',fr') ? 'fr' : 'en';
+  redirect(`/${target}`);
 }
