@@ -104,18 +104,19 @@ export function InteractiveDemo({ copy }: Props) {
         {d.banner}
       </div>
 
-      {/* Top Bar */}
+      {/* Top Bar — single clean compact row on mobile */}
       <header className="sticky top-0 z-30 border-b border-[#E6E0D4] bg-[#FAF8F4]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
           <Link
             href={`/${locale}`}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[#57534E] transition hover:text-[#171614]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#57534E] transition hover:text-[#171614] sm:text-sm"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>{d.backHome}</span>
+            <span className="sm:hidden">{locale === 'fr' ? 'Accueil' : 'Home'}</span>
+            <span className="hidden sm:inline">{d.backHome}</span>
           </Link>
 
-          <div className="hidden items-center gap-2 text-sm font-bold text-[#171614] sm:flex">
+          <div className="hidden items-center gap-2 text-sm font-bold text-[#171614] md:flex">
             <span className="h-2 w-2 rounded-full bg-[#14532D]" />
             <span>{d.restaurantName}</span>
             <span className="rounded-full bg-[#E6E0D4]/80 px-2.5 py-0.5 text-xs font-semibold text-[#57534E]">
@@ -123,12 +124,12 @@ export function InteractiveDemo({ copy }: Props) {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="inline-flex items-center rounded-full border border-[#E6E0D4] bg-white p-0.5 text-xs font-bold">
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="inline-flex items-center rounded-full border border-[#E6E0D4] bg-white p-0.5 text-[11px] font-bold">
               <Link
                 href="/fr/demo"
                 onClick={() => setLangCookie('fr')}
-                className={`rounded-full px-2.5 py-1 transition ${
+                className={`rounded-full px-2 py-1 transition ${
                   locale === 'fr' ? 'bg-[#171614] text-white' : 'text-[#57534E]'
                 }`}
               >
@@ -137,7 +138,7 @@ export function InteractiveDemo({ copy }: Props) {
               <Link
                 href="/en/demo"
                 onClick={() => setLangCookie('en')}
-                className={`rounded-full px-2.5 py-1 transition ${
+                className={`rounded-full px-2 py-1 transition ${
                   locale === 'en' ? 'bg-[#171614] text-white' : 'text-[#57534E]'
                 }`}
               >
@@ -148,24 +149,25 @@ export function InteractiveDemo({ copy }: Props) {
             <button
               type="button"
               onClick={() => setModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#14532D] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0F3F22] sm:text-sm"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14532D] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0F3F22] sm:px-4 sm:text-sm"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
-              <span>{d.installCta}</span>
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">{locale === 'fr' ? 'Installer' : 'Get it'}</span>
+              <span className="hidden sm:inline">{d.installCta}</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Sandbox Container */}
-      <main className="mx-auto max-w-6xl px-6 py-10 sm:py-14">
-        {/* 3-Step Switcher */}
-        <div className="mx-auto mb-10 flex max-w-2xl flex-wrap justify-center gap-2 rounded-3xl border border-[#E6E0D4] bg-white p-2 shadow-sm sm:rounded-full">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-12">
+        {/* 3-Step Segmented Control (always 1 clean horizontal bar, mobile & desktop) */}
+        <div className="mx-auto mb-7 grid max-w-2xl grid-cols-3 gap-1 rounded-full border border-[#E6E0D4] bg-white p-1 shadow-sm sm:mb-10 sm:p-1.5">
           {(
             [
-              { key: 'order', label: d.tabs.order },
-              { key: 'wheel', label: d.tabs.wheel },
-              { key: 'loyalty', label: d.tabs.loyalty },
+              { key: 'order', label: d.tabs.order, short: locale === 'fr' ? '1. Menu' : '1. Order' },
+              { key: 'wheel', label: d.tabs.wheel, short: locale === 'fr' ? '2. Roue' : '2. Wheel' },
+              { key: 'loyalty', label: d.tabs.loyalty, short: locale === 'fr' ? '3. Fidélité' : '3. Loyalty' },
             ] as const
           ).map((item) => {
             const active = tab === item.key;
@@ -174,7 +176,7 @@ export function InteractiveDemo({ copy }: Props) {
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
-                className={`relative rounded-full px-5 py-2.5 text-xs font-bold transition sm:text-sm ${
+                className={`relative whitespace-nowrap rounded-full px-2 py-2 text-center text-xs font-bold transition sm:px-4 sm:py-2.5 sm:text-sm ${
                   active ? 'text-white' : 'text-[#57534E] hover:text-[#171614]'
                 }`}
               >
@@ -185,7 +187,8 @@ export function InteractiveDemo({ copy }: Props) {
                     className="absolute inset-0 rounded-full bg-[#14532D]"
                   />
                 )}
-                <span className="relative z-10">{item.label}</span>
+                <span className="relative z-10 sm:hidden">{item.short}</span>
+                <span className="relative z-10 hidden sm:inline">{item.label}</span>
               </button>
             );
           })}
@@ -215,24 +218,26 @@ export function InteractiveDemo({ copy }: Props) {
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-4 rounded-2xl border border-[#E6E0D4] bg-[#FAF8F4] p-4"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E0D4] bg-[#FAF8F4] p-3.5 sm:p-4"
                       >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-bold text-[#171614]">{item.name}</h3>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold leading-snug text-[#171614]">
+                            {item.name}
+                          </h3>
+                          <p className="mt-0.5 text-xs leading-snug text-[#57534E]">{item.desc}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-[#14532D]">
+                              {item.price.toFixed(2)} {d.orderStep.currency}
+                            </span>
                             {item.tag && (
-                              <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
+                              <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
                                 {item.tag}
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 text-xs text-[#57534E]">{item.desc}</p>
-                          <p className="mt-1.5 text-sm font-bold text-[#14532D]">
-                            {item.price.toFixed(2)} {d.orderStep.currency}
-                          </p>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="shrink-0">
                           {qty > 0 ? (
                             <div className="inline-flex items-center gap-2 rounded-full border border-[#E6E0D4] bg-white px-2 py-1">
                               <button
@@ -668,22 +673,47 @@ export function InteractiveDemo({ copy }: Props) {
               </p>
 
               <div className="mt-5 border-t border-[#E6E0D4] pt-4">
-                <p className="text-xs text-[#57534E]">{d.wheelStep.googleNote}</p>
+                <p className="text-xs leading-relaxed text-[#57534E]">
+                  {locale === 'fr'
+                    ? 'Envoyez un avis vocal ou texte sur WhatsApp : notre IA prépare votre avis Google et active votre carte fidélité instantanément.'
+                    : 'Send a quick voice or text review on WhatsApp: our AI prepares your Google review link and activates your loyalty card.'}
+                </p>
                 {!reviewPosted ? (
                   <button
                     type="button"
                     onClick={() => setReviewPosted(true)}
-                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#171614] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#14532D]"
+                    className="mt-3.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-xs font-bold text-[#0F291A] shadow-sm transition hover:bg-[#1EBE5D]"
                   >
-                    <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                    <span>{d.wheelStep.googleBtn}</span>
+                    <MessageCircle className="h-4 w-4 shrink-0" />
+                    <span>
+                      {locale === 'fr'
+                        ? 'Simuler l’envoi WhatsApp (vocal / texte)'
+                        : 'Simulate WhatsApp review (voice / text)'}
+                    </span>
                   </button>
                 ) : (
-                  <div className="mt-3 space-y-3">
-                    <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#14532D]">
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>{d.wheelStep.googleDone}</span>
-                    </p>
+                  <div className="mt-3.5 space-y-3 text-left">
+                    {/* Simulated WhatsApp auto-reply bubble */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="rounded-2xl border border-[#25D366]/35 bg-[#ECFDF5] p-3 text-xs text-[#14532D]"
+                    >
+                      <p className="flex items-center gap-1.5 font-bold">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
+                        <span>
+                          {locale === 'fr'
+                            ? 'Réponse WhatsApp reçue automatiquement'
+                            : 'Automated WhatsApp reply received'}
+                        </span>
+                      </p>
+                      <p className="mt-1.5 leading-relaxed text-[#166534]">
+                        {locale === 'fr'
+                          ? '« Merci ! Publiez votre avis sur Google en 1 clic et profitez de votre récompense en caisse. Votre Carte Fidélité VIP est activée ! »'
+                          : '"Thank you! Post your Google review in 1 tap and claim your treat at the counter. Your VIP Loyalty Card is now active!"'}
+                      </p>
+                    </motion.div>
+
                     <button
                       type="button"
                       onClick={() => {
