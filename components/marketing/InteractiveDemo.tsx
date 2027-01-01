@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Sparkles,
   Star,
+  X,
 } from 'lucide-react';
 import { LandingCopy, Locale } from '@/lib/i18n/landing';
 import { WhatsAppDemoModal } from './WhatsAppDemoModal';
@@ -38,11 +39,13 @@ export function InteractiveDemo({ copy }: Props) {
   // Step 1: Order & Pay -> KDS
   const [cart, setCart] = useState<Record<string, number>>({ burger: 1, latte: 1 });
   const [orderPaid, setOrderPaid] = useState(false);
+  const kdsPreviewRef = useRef<HTMLDivElement | null>(null);
 
   // Step 2: Spin Wheel & Google Review
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [wonPrize, setWonPrize] = useState<string | null>(null);
+  const [prizeModalOpen, setPrizeModalOpen] = useState(false);
   const [reviewPosted, setReviewPosted] = useState(false);
 
   // Step 3: VIP Loyalty Card
@@ -79,7 +82,15 @@ export function InteractiveDemo({ copy }: Props) {
     window.setTimeout(() => {
       setSpinning(false);
       setWonPrize(prizes[prizeIndex]);
+      setPrizeModalOpen(true);
     }, 2600);
+  };
+
+  const handlePayAndSend = () => {
+    setOrderPaid(true);
+    window.setTimeout(() => {
+      kdsPreviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
   };
 
   const setLangCookie = (target: Locale) => {
@@ -288,7 +299,7 @@ export function InteractiveDemo({ copy }: Props) {
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.98 }}
-                        onClick={() => setOrderPaid(true)}
+                        onClick={handlePayAndSend}
                         className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#14532D] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0F3F22]"
                       >
                         <CreditCard className="h-4 w-4" />
@@ -301,16 +312,41 @@ export function InteractiveDemo({ copy }: Props) {
                     <motion.div
                       initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      className="mt-4 flex items-center gap-2 rounded-2xl bg-[#14532D]/10 px-4 py-3 text-xs font-bold text-[#14532D]"
+                      className="mt-4 space-y-3 rounded-2xl bg-[#14532D]/10 p-4"
                     >
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>{d.orderStep.paidBadge}</span>
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#14532D]">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>{d.orderStep.paidBadge}</span>
+                      </div>
+                      {/* Live Guest Order Progress Tracker */}
+                      <div className="grid grid-cols-4 gap-1.5 text-center text-[10px] font-bold">
+                        {(locale === 'fr'
+                          ? ['Reçue', 'En cuisine', 'Prête', 'Servie']
+                          : ['Received', 'Cooking', 'Ready', 'Served']
+                        ).map((stage, i) => (
+                          <div
+                            key={stage}
+                            className={`rounded-lg px-1.5 py-1.5 ${
+                              i === 0
+                                ? 'bg-[#14532D] text-white'
+                                : i === 1
+                                ? 'bg-[#FEF3C7] text-[#92400E]'
+                                : 'bg-white/70 text-[#78716C]'
+                            }`}
+                          >
+                            {stage}
+                          </div>
+                        ))}
+                      </div>
                     </motion.div>
                   )}
                 </div>
 
                 {/* Live KDS Preview */}
-                <div className="rounded-3xl border border-[#292524] bg-[#171614] p-6 text-[#FAF8F4]">
+                <div
+                  ref={kdsPreviewRef}
+                  className="scroll-mt-24 rounded-3xl border border-[#292524] bg-[#171614] p-6 text-[#FAF8F4]"
+                >
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
                     <ChefHat className="h-4 w-4" />
                     <span>{d.orderStep.kdsTitle}</span>
@@ -584,6 +620,88 @@ export function InteractiveDemo({ copy }: Props) {
           )}
         </AnimatePresence>
       </main>
+
+      {/* Mobile-First Instant Prize Celebration Modal (no scrolling needed after spin!) */}
+      <AnimatePresence>
+        {prizeModalOpen && wonPrize && (
+          <motion.div
+            key="prize-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPrizeModalOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#171614]/60 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              key="prize-modal-card"
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-sm rounded-3xl border border-[#F59E0B]/40 bg-[#FAF8F4] p-6 text-center shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={() => setPrizeModalOpen(false)}
+                aria-label={copy.modal.closeBtn}
+                className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-[#E6E0D4] bg-white text-[#57534E]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FEF3C7] text-[#B45309]">
+                <Gift className="h-6 w-6" />
+              </div>
+
+              <p className="mt-3 text-xs font-bold uppercase tracking-wider text-[#92400E]">
+                {d.wheelStep.wonPrefix}
+              </p>
+              <p className="font-serif-display mt-1 text-4xl text-[#171614]">
+                {wonPrize}
+              </p>
+              <p className="mt-2 text-xs font-semibold text-[#57534E]">
+                {d.wheelStep.couponLabel} :{' '}
+                <span className="rounded bg-white px-2 py-0.5 font-mono text-[#171614] border border-[#E6E0D4]">
+                  SOLENE-VIP07
+                </span>
+              </p>
+
+              <div className="mt-5 border-t border-[#E6E0D4] pt-4">
+                <p className="text-xs text-[#57534E]">{d.wheelStep.googleNote}</p>
+                {!reviewPosted ? (
+                  <button
+                    type="button"
+                    onClick={() => setReviewPosted(true)}
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#171614] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#14532D]"
+                  >
+                    <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                    <span>{d.wheelStep.googleBtn}</span>
+                  </button>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#14532D]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>{d.wheelStep.googleDone}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrizeModalOpen(false);
+                        setTab('loyalty');
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#14532D] px-5 py-3 text-xs font-bold text-white"
+                    >
+                      <span>{d.wheelStep.nextStepBtn}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <WhatsAppDemoModal
         open={modalOpen}

@@ -204,13 +204,13 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       proofs: [
         {
           icon: 'credit-card',
-          label: 'Paiement validé → Cuisine',
-          detail: 'Zéro impayé, envoi automatique',
+          label: 'Paiement validé à table → Cuisine',
+          detail: 'Mieux qu’une borne : zéro file debout, tout le monde est assis sans stress',
         },
         {
           icon: 'shield-check',
           label: 'Zéro erreur de commande',
-          detail: 'Validée directement par le client',
+          detail: 'Validée par le client + suivi en direct après paiement',
         },
         {
           icon: 'users',
@@ -271,18 +271,18 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
           tiles: [
             {
               icon: 'credit-card',
-              title: 'Payé avant préparation',
-              subtitle: 'Apple Pay ou carte : le ticket part en cuisine une fois validé',
+              title: 'Payé à table, mieux qu’une borne',
+              subtitle: 'Pas de file d’attente debout : chacun commande assis sans stress, envoi en cuisine dès paiement validé',
+            },
+            {
+              icon: 'clock',
+              title: 'Suivi en direct après paiement',
+              subtitle: 'Le client suit l’avancement de sa commande sur son téléphone (Reçue → En cuisine → Prête → Servie)',
             },
             {
               icon: 'shield-check',
-              title: 'Zéro erreur de saisie',
-              subtitle: 'Le client choisit et valide lui-même ses plats et options',
-            },
-            {
-              icon: 'users',
-              title: 'Zéro attente en sous-effectif',
-              subtitle: 'Menu FR / EN / AR idéal en période touristique, 0 % commission',
+              title: 'Zéro erreur & zéro attente en rush',
+              subtitle: 'Le client valide lui-même ses plats en FR / EN / AR — idéal en sous-effectif et période touristique',
             },
           ],
         },
@@ -509,13 +509,13 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       proofs: [
         {
           icon: 'credit-card',
-          label: 'Paid online → Kitchen',
-          detail: 'Zero walk-outs, instant dispatch',
+          label: 'Paid at the table → Kitchen',
+          detail: 'Better than kiosks: no standing queues, guests order seated stress-free',
         },
         {
           icon: 'shield-check',
           label: 'Zero order mistakes',
-          detail: 'Confirmed directly by the guest',
+          detail: 'Confirmed by the guest + live order tracking after payment',
         },
         {
           icon: 'users',
@@ -577,18 +577,18 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
           tiles: [
             {
               icon: 'credit-card',
-              title: 'Paid before cooking',
-              subtitle: 'Apple Pay or card: tickets fire only once payment clears',
+              title: 'Paid at the table, better than a kiosk',
+              subtitle: 'No standing in line before getting a seat: everyone orders seated stress-free, dispatched once paid',
+            },
+            {
+              icon: 'clock',
+              title: 'Live order tracking after payment',
+              subtitle: 'Guests track every stage on their phone (Received → In Kitchen → Ready → Served)',
             },
             {
               icon: 'shield-check',
-              title: 'Zero order mistakes',
-              subtitle: 'Guests select and confirm their own dishes and modifiers',
-            },
-            {
-              icon: 'users',
-              title: 'Built for rush & tourism',
-              subtitle: 'Multilingual EN / FR / AR menu, zero wait, 0% commission',
+              title: 'Zero mistakes & zero rush wait',
+              subtitle: 'Guests confirm their own dishes in EN / FR / AR — ideal for short-staffed shifts and tourist peaks',
             },
           ],
         },
