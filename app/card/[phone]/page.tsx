@@ -7,11 +7,7 @@ import {
   Award, Camera, Flame, Activity, HeartPulse, Mail, X, RefreshCw, AlertCircle
 } from 'lucide-react';
 
-const N8N_FIDELITE_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-fidelite-v3";
-const N8N_RESTAURANTS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-restaurants-v3";
-const N8N_COUPONS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-coupons-v3";
-const N8N_AI_FOOD_VISION_API = "https://n8n.srv821341.hstgr.cloud/webhook/ai-food-vision-v4";
-const N8N_SAVE_EMAIL_API = "https://n8n.srv821341.hstgr.cloud/webhook/save-card-email";
+// Toutes les données carte fidélité & IA passent par les routes API Next.js sécurisées (/api/*)
 
 // DÉPAQUETEUR N8N UNIVERSEL ({ json: { ... } } vs { ... })
 const getItemData = (r: any) => (r && typeof r === 'object' && r.json) ? r.json : r;
@@ -171,104 +167,28 @@ export default function VirtualLoyaltyCardPageV4() {
       setLoading(true);
       try {
         const cleanTargetPhone = clientPhone.replace(/[^0-9]/g, '');
-        const targetInstKey = normalizeKey(urlInstance);
+        if (!cleanTargetPhone) return;
 
-        // 1. RESTAURANT (AVEC DÉPAQUETAGE N8N)
-        try {
-          const resRest = await fetch(`${N8N_RESTAURANTS_API}?t=${Date.now()}`, { cache: 'no-store' });
-          if (resRest.ok) {
-            const dataRest = await resRest.json();
-            const restList = Array.isArray(dataRest) ? dataRest : (dataRest.list || dataRest.data || []);
-            
-            const matchedRest = restList.find((r: any) => {
-              const item = getItemData(r);
-              const dbKey = normalizeKey(parseInstanceName(item) || item.instance_name || item.restaurant_name);
-              return targetInstKey ? (dbKey === targetInstKey || dbKey.includes(targetInstKey) || targetInstKey.includes(dbKey)) : true;
-            });
-
-            if (matchedRest) {
-              const item = getItemData(matchedRest);
+        const qs = urlInstance ? `?instance=${encodeURIComponent(urlInstance)}&t=${Date.now()}` : `?t=${Date.now()}`;
+        const res = await fetch(`/api/card/${encodeURIComponent(cleanTargetPhone)}${qs}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.success) {
+            if (data.restaurant) {
               setRestaurantData({
-                restaurant_name: item.restaurant_name || parseInstanceName(item) || formattedUrlName,
-                city: item.city || "",
-                loyalty_reward: item.loyalty_reward || item.reward_offer || "",
-                max_stamps: Number(item.max_stamps) || 10
+                restaurant_name: data.restaurant.restaurant_name || formattedUrlName,
+                city: data.restaurant.city || "",
+                loyalty_reward: data.restaurant.loyalty_reward || "",
+                max_stamps: Number(data.restaurant.max_stamps) || 10
               });
             }
-          }
-        } catch (e) {
-          console.error("Erreur chargement restaurant:", e);
-        }
-
-        // 2. TAMPONS DE FIDÉLITÉ
-        if (cleanTargetPhone) {
-          const resFidelite = await fetch(`${N8N_FIDELITE_API}?t=${Date.now()}`, { cache: 'no-store' });
-          if (resFidelite.ok) {
-            const dataFidelite = await resFidelite.json();
-            const listFidelite = Array.isArray(dataFidelite) ? dataFidelite : (dataFidelite.list || dataFidelite.data || []);
-            const matchingCards = listFidelite.filter((c: any) => {
-              const item = getItemData(c);
-              const p = item.client_phone?.toString().replace(/[^0-9]/g, '') || "";
-              const inst = parseInstanceName(item).toLowerCase();
-              return (p.includes(cleanTargetPhone) || cleanTargetPhone.includes(p)) &&
-                     (urlInstance ? (inst === urlInstance || inst.includes(urlInstance) || urlInstance.includes(inst)) : true);
-            });
-
-            // Sélectionner la carte ayant le plus de tampons ou la plus récente mise à jour
-            if (matchingCards.length > 0) {
-              const sorted = matchingCards.sort((a: any, b: any) => {
-                const itemA = getItemData(a);
-                const itemB = getItemData(b);
-                const stampsA = Number(itemA.stamps_count) || 0;
-                const stampsB = Number(itemB.stamps_count) || 0;
-                if (stampsB !== stampsA) return stampsB - stampsA;
-                return (itemB.Id || 0) - (itemA.Id || 0);
-              });
-
-              const userCard = sorted[0];
-              const item = getItemData(userCard);
-              const rawVal = Number(item.stamps_count);
-              setStampsCount(isNaN(rawVal) ? 0 : rawVal);
-
-              if (item.email) {
-                setSavedEmail(String(item.email).trim());
-              }
+            setStampsCount(Number(data.stampsCount) || 0);
+            if (data.savedEmail) {
+              setSavedEmail(String(data.savedEmail).trim());
             }
+            setPendingCoupon(data.pendingCoupon || null);
           }
         }
-
-        // 3. COUPONS PENDING
-        if (cleanTargetPhone) {
-          try {
-            const resCoupons = await fetch(`${N8N_COUPONS_API}?t=${Date.now()}`, { cache: 'no-store' });
-            if (resCoupons.ok) {
-              const dataCoupons = await resCoupons.json();
-              const listCoupons = Array.isArray(dataCoupons) ? dataCoupons : (dataCoupons.list || dataCoupons.data || []);
-              
-              const matchedCoupon = [...listCoupons].reverse().find((cp: any) => {
-                const item = getItemData(cp);
-                const p = item.client_phone?.toString().replace(/[^0-9]/g, '') || "";
-                const status = (item.status || "").toLowerCase().trim();
-                const inst = parseInstanceName(item).toLowerCase();
-                
-                const matchesPhone = p.includes(cleanTargetPhone) || cleanTargetPhone.includes(p);
-                const matchesInst = urlInstance ? (inst === urlInstance || inst.includes(urlInstance) || urlInstance.includes(inst)) : true;
-                const isPending = status === 'pending' || status === 'unclaimed' || status === 'non_utilise';
-
-                return matchesPhone && matchesInst && isPending;
-              });
-
-              if (matchedCoupon) {
-                setPendingCoupon(getItemData(matchedCoupon));
-              } else {
-                setPendingCoupon(null);
-              }
-            }
-          } catch (e) {
-            console.error("Erreur lecture coupons:", e);
-          }
-        }
-
       } catch (err) {
         console.error("Erreur globale chargement:", err);
       } finally {
@@ -304,7 +224,7 @@ export default function VirtualLoyaltyCardPageV4() {
     const cleanBase64 = selectedImage.replace(/^data:image\/\w+;base64,/, '');
 
     try {
-      const res = await fetch(N8N_AI_FOOD_VISION_API, {
+      const res = await fetch('/api/ai/food-vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -416,7 +336,7 @@ export default function VirtualLoyaltyCardPageV4() {
     setEmailMsg(null);
   
     try {
-      const res = await fetch(N8N_SAVE_EMAIL_API, {
+      const res = await fetch('/api/card/email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

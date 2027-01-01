@@ -8,9 +8,7 @@ import {
   Star, MessageCircle, ExternalLink
 } from 'lucide-react';
 
-const N8N_RESTAURANTS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-restaurants";
-const N8N_WIFI_LEADS_API = "https://n8n.srv821341.hstgr.cloud/webhook/save-wifi-lead-v2";
-const N8N_AI_FOOD_VISION_API = "https://n8n.srv821341.hstgr.cloud/webhook/ai-food-vision-v4";
+// Tous les appels backend passent par les routes API Next.js (/api/*)
 
 // DÉPAQUETEUR N8N UNIVERSEL ({ json: { ... } } vs { ... })
 const getItemData = (r: any) => (r && typeof r === 'object' && r.json) ? r.json : r;
@@ -136,30 +134,14 @@ export default function LuxuryRestaurantPortalV4() {
       setLoadingRest(true);
     
       try {
-        const res = await fetch(`${N8N_RESTAURANTS_API}?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`/api/restaurants?instance=${encodeURIComponent(rawInstance)}&t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) {
           console.error("Erreur API restaurants");
           return;
         }
     
         const data = await res.json();
-        const list = Array.isArray(data) ? data : (data.list || data.data || []);
-    
-        // Matching strict d'abord
-        let matched = list.find((r: any) => {
-          const item = getItemData(r);
-          const dbKey = normalizeKey(item.instance_name || item.restaurant_name);
-          return dbKey === targetKey;
-        });
-    
-        // Matching souple si besoin
-        if (!matched && targetKey.length >= 3) {
-          matched = list.find((r: any) => {
-            const item = getItemData(r);
-            const dbKey = normalizeKey(item.instance_name || item.restaurant_name);
-            return dbKey.includes(targetKey) || targetKey.includes(dbKey);
-          });
-        }
+        const matched = data?.restaurant;
     
         if (matched) {
           const item = getItemData(matched);
@@ -230,7 +212,7 @@ export default function LuxuryRestaurantPortalV4() {
     setWifiLoading(true);
 
     try {
-      await fetch(N8N_WIFI_LEADS_API, {
+      await fetch('/api/leads/wifi', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -289,7 +271,7 @@ export default function LuxuryRestaurantPortalV4() {
     const cleanBase64 = selectedImage.replace(/^data:image\/\w+;base64,/, '');
   
     try {
-      const res = await fetch(N8N_AI_FOOD_VISION_API, {
+      const res = await fetch('/api/ai/food-vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -3,8 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Award, CheckCircle, Phone, RefreshCw, Gift, XCircle } from 'lucide-react';
 
-const N8N_STAMP_API = "https://n8n.srv821341.hstgr.cloud/webhook/whatsapp-incoming-v3";
-const N8N_RESTAURANTS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-restaurants";
+// Opérations caisse & métadonnées restaurant gérées via les routes API Next.js (/api/*)
 
 const getItemData = (r: any) => (r && typeof r === 'object' && r.json) ? r.json : r;
 
@@ -55,15 +54,10 @@ export default function CashierStampPage() {
   useEffect(() => {
     const loadRest = async () => {
       try {
-        const res = await fetch(`${N8N_RESTAURANTS_API}?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`/api/restaurants?instance=${encodeURIComponent(currentInstance)}&t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          const list = Array.isArray(data) ? data : (data.list || data.data || []);
-          const matched = list.find((r: any) => {
-            const item = getItemData(r);
-            const inst = parseInstanceName(item.instance_name || item.restaurant_name).toLowerCase();
-            return currentInstance ? (inst === currentInstance || inst.includes(currentInstance) || currentInstance.includes(inst)) : true;
-          });
+          const matched = data?.restaurant;
           if (matched) {
             const item = getItemData(matched);
             setRestaurantData({
@@ -89,23 +83,17 @@ export default function CashierStampPage() {
     if (!phone.trim()) return;
     setLoading(true);
     try {
-      const res = await fetch(N8N_STAMP_API, {
+      const res = await fetch('/api/cashier/stamp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           instance: currentInstance,
-          isCashier: true,
-          data: {
-            key: { remoteJid: `${phone.trim()}@s.whatsapp.net` },
-            message: { conversation: "Tampon du jour" }
-          }
+          phone: phone.trim(),
         }),
       });
 
       if (res.ok) {
-        const rawData = await res.json();
-        const dataItem = Array.isArray(rawData) ? rawData[0] : rawData;
-        const cleanData = (dataItem && dataItem.json) ? dataItem.json : dataItem;
+        const cleanData = await res.json();
 
         if (cleanData?.success === false) {
           setStampResult({

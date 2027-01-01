@@ -66,13 +66,33 @@ export const serverConfig = {
           'https://n8n.srv821341.hstgr.cloud/webhook'
       );
     },
-    webhookUrl(pathKey: 'login' | 'createOrder' | 'updateStatus'): string {
+    webhookUrl(
+      pathKey:
+        | 'login'
+        | 'createOrder'
+        | 'updateStatus'
+        | 'updateReward'
+        | 'wifiLead'
+        | 'aiFoodVision'
+        | 'saveCardEmail'
+        | 'cashierStamp'
+    ): string {
       const pathMap = {
         login: process.env.N8N_LOGIN_WEBHOOK_PATH?.trim() || 'login-manager',
         createOrder:
           process.env.N8N_CREATE_ORDER_WEBHOOK_PATH?.trim() || 'create-table-order',
         updateStatus:
           process.env.N8N_UPDATE_STATUS_WEBHOOK_PATH?.trim() || 'update-order-status',
+        updateReward:
+          process.env.N8N_UPDATE_REWARD_WEBHOOK_PATH?.trim() || 'update-reward-v2',
+        wifiLead:
+          process.env.N8N_WIFI_LEAD_WEBHOOK_PATH?.trim() || 'save-wifi-lead-v2',
+        aiFoodVision:
+          process.env.N8N_AI_FOOD_VISION_WEBHOOK_PATH?.trim() || 'ai-food-vision-v4',
+        saveCardEmail:
+          process.env.N8N_SAVE_CARD_EMAIL_WEBHOOK_PATH?.trim() || 'save-card-email',
+        cashierStamp:
+          process.env.N8N_CASHIER_STAMP_WEBHOOK_PATH?.trim() || 'whatsapp-incoming-v3',
       };
       const cleanPath = pathMap[pathKey].replace(/^\/+/, '');
       return `${this.baseUrl}/${cleanPath}`;

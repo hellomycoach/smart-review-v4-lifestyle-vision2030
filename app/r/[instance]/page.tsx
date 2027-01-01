@@ -9,7 +9,7 @@ import {
   CreditCard, Utensils, Star, ExternalLink, CheckCircle2
 } from 'lucide-react';
 
-const N8N_RESTAURANTS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-restaurants";
+// Métadonnées restaurant servies via la route API interne sécurisée (/api/restaurants)
 
 const parseInstanceName = (raw: any): string => {
   if (!raw) return "";
@@ -81,15 +81,10 @@ export default function DynamicRestaurantPortal() {
       const target = currentInstance.trim().toLowerCase();
 
       try {
-        const res = await fetch(`${N8N_RESTAURANTS_API}?t=${Date.now()}`);
+        const res = await fetch(`/api/restaurants?instance=${encodeURIComponent(target)}&t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          const list = Array.isArray(data) ? data : (data.list || []);
-          
-          const matched = list.find((r: any) => {
-            const rowInst = parseInstanceName(r.instance_name).toLowerCase();
-            return rowInst === target || rowInst.includes(target) || target.includes(rowInst);
-          });
+          const matched = data?.restaurant;
 
           if (matched) {
             setRestaurantData({

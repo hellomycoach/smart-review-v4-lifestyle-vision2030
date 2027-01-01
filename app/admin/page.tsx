@@ -10,13 +10,7 @@ import {
 } from 'lucide-react';
 
 // ================= ENDPOINTS N8N =================
-const N8N_REVIEWS_API = "https://n8n.srv821341.hstgr.cloud/webhook/dashboard-data";
-const N8N_LOGIN_API = "https://n8n.srv821341.hstgr.cloud/webhook/login-manager";
-const N8N_RESTAURANTS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-restaurants";
-const N8N_UPDATE_REWARD_API = "https://n8n.srv821341.hstgr.cloud/webhook/update-reward-v2";
-const N8N_LEADS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-leads-v2";
-const N8N_FIDELITE_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-fidelite-v3";
-const N8N_COUPONS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-coupons-v3";
+// Toutes les opérations backend passent par les routes API Next.js sécurisées (/api/*)
 
 // Extraction propre des noms d'instances
 const parseInstanceName = (raw: any): string => {
@@ -551,8 +545,12 @@ export default function SmartReviewDashboard() {
     setLoading(true);
 
     try {
-      // 1. Tenter la route interne Next.js directe vers NocoDB
+      // Route interne Next.js sécurisée (cookie HttpOnly + isolation multi-tenant serveur)
       const directRes = await fetch('/api/dashboard/data', { cache: 'no-store' }).catch(() => null);
+      if (directRes && directRes.status === 401) {
+        setCurrentUser(null);
+        return;
+      }
       if (directRes && directRes.ok) {
         const directData = await directRes.json();
         if (directData && directData.success) {
@@ -570,53 +568,7 @@ export default function SmartReviewDashboard() {
               setRewardOffer(currentMatch.reward_offer);
             }
           }
-          setLoading(false);
-          return;
         }
-      }
-
-      // 2. Fallback vers les webhooks n8n si la route directe est indisponible
-      const resRest = await fetch(N8N_RESTAURANTS_API).catch(() => null);
-      if (resRest && resRest.ok) {
-        const restJson = await resRest.json();
-        const restList = Array.isArray(restJson) ? restJson : (restJson.list || []);
-        setAllRestaurants(restList);
-
-        const cleanUserInst = parseInstanceName(user?.instance_name).toLowerCase();
-        const currentMatch = restList.find((r: any) => 
-          cleanUserInst && parseInstanceName(r.instance_name).toLowerCase() === cleanUserInst
-        );
-        if (currentMatch && currentMatch.reward_offer) {
-          setRewardOffer(currentMatch.reward_offer);
-        }
-      }
-
-      const resRev = await fetch(N8N_REVIEWS_API).catch(() => null);
-      if (resRev && resRev.ok) {
-        const revJson = await resRev.json();
-        const list = Array.isArray(revJson) ? revJson : (revJson.list || []);
-        setRawReviews(list);
-      }
-
-      const resFid = await fetch(N8N_FIDELITE_API).catch(() => null);
-      if (resFid && resFid.ok) {
-        const fidJson = await resFid.json();
-        const list = Array.isArray(fidJson) ? fidJson : (fidJson.list || []);
-        setRawLoyalty(list);
-      }
-
-      const resCoup = await fetch(N8N_COUPONS_API).catch(() => null);
-      if (resCoup && resCoup.ok) {
-        const coupJson = await resCoup.json();
-        const list = Array.isArray(coupJson) ? coupJson : (coupJson.list || []);
-        setRawCoupons(list);
-      }
-
-      const resLeads = await fetch(N8N_LEADS_API).catch(() => null);
-      if (resLeads && resLeads.ok) {
-        const leadsJson = await resLeads.json();
-        const list = Array.isArray(leadsJson) ? leadsJson : (leadsJson.list || []);
-        setRawLeads(list);
       }
 
     } catch (e) {
@@ -771,7 +723,7 @@ export default function SmartReviewDashboard() {
     try {
       const activeRest = allowedRestaurants.find((r: any) => parseInstanceName(r.instance_name) === selectedInstance) || allowedRestaurants[0];
       if (activeRest?.Id) {
-        await fetch(N8N_UPDATE_REWARD_API, {
+        await fetch('/api/admin/reward', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

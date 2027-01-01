@@ -18,8 +18,7 @@ import {
   getMenuForInstance
 } from './mockData';
 
-const N8N_RESTAURANTS_API = "https://n8n.srv821341.hstgr.cloud/webhook/get-restaurants";
-const N8N_CREATE_ORDER_API = "https://n8n.srv821341.hstgr.cloud/webhook/create-table-order";
+// Métadonnées restaurant & commandes gérées via les routes API Next.js (/api/*)
 
 // Types pour le panier
 export interface CartItemOption {
@@ -265,15 +264,10 @@ function TableOrderingContent() {
     const fetchRestInfo = async () => {
       if (!rawInstance) return;
       try {
-        const res = await fetch(`${N8N_RESTAURANTS_API}?t=${Date.now()}`);
+        const res = await fetch(`/api/restaurants?instance=${encodeURIComponent(rawInstance)}&t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        const list = Array.isArray(data) ? data : (data.list || data.data || []);
-        const cleanKey = rawInstance.replace(/[^a-z0-9]/g, "");
-        const matched = list.find((r: any) => {
-          const name = String(r.instance_name || r.restaurant_name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-          return name.includes(cleanKey) || cleanKey.includes(name);
-        });
+        const matched = data?.restaurant;
 
         if (matched) {
           const isQatar = matched.country === "Qatar" || matched.city?.toLowerCase().includes("doha") || rawInstance.includes("doha") || matched.currency === "QAR";
