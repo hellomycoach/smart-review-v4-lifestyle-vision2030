@@ -150,7 +150,15 @@ export function LandingPage({ copy }: Props) {
             transition={{ duration: 0.55, delay: 0.16 }}
             className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#57534E] sm:text-lg"
           >
-            {copy.hero.subtitle}
+            {copy.hero.subtitleBefore}
+            <strong className="font-semibold text-[#14532D] underline decoration-[#B45309]/45 decoration-2 underline-offset-4">
+              {copy.hero.subtitleHighlight1}
+            </strong>
+            {copy.hero.subtitleMiddle}
+            <strong className="font-semibold text-[#14532D] underline decoration-[#B45309]/45 decoration-2 underline-offset-4">
+              {copy.hero.subtitleHighlight2}
+            </strong>
+            {copy.hero.subtitleAfter}
           </motion.p>
 
           <motion.div

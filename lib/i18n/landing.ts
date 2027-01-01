@@ -52,7 +52,11 @@ export interface LandingCopy {
     titleBefore: string;
     titleEmphasis: string;
     titleAfter: string;
-    subtitle: string;
+    subtitleBefore: string;
+    subtitleHighlight1: string;
+    subtitleMiddle: string;
+    subtitleHighlight2: string;
+    subtitleAfter: string;
     ctaPrimary: string;
     ctaSecondary: string;
     proofs: {
@@ -197,8 +201,12 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       titleBefore: 'Plus de commandes, plus d’',
       titleEmphasis: 'avis Google',
       titleAfter: ', plus d’habitués.',
-      subtitle:
-        'Vos clients commandent et paient à table en 30 secondes — même en plein rush ou en sous-effectif. Le ticket part en cuisine une fois réglé, puis la roue transforme chaque table en avis Google et en client fidèle.',
+      subtitleBefore:
+        'Vos clients commandent et paient à table en 30 secondes — même en plein rush ou en sous-effectif. Le ticket part en cuisine une fois réglé, puis la roue transforme chaque table en ',
+      subtitleHighlight1: 'avis Google',
+      subtitleMiddle: ' et en ',
+      subtitleHighlight2: 'client fidèle',
+      subtitleAfter: '.',
       ctaPrimary: 'Demander une démo',
       ctaSecondary: 'Tester la démo interactive',
       proofs: [
@@ -502,8 +510,12 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       titleBefore: 'More orders, more ',
       titleEmphasis: 'Google reviews',
       titleAfter: ', more regulars.',
-      subtitle:
-        'Guests order and pay at the table in 30 seconds — even during peak rush or short-staffed shifts. Tickets hit the kitchen once paid, and the mid-meal wheel turns diners into Google reviews and loyal regulars.',
+      subtitleBefore:
+        'Guests order and pay at the table in 30 seconds — even during peak rush or short-staffed shifts. Tickets hit the kitchen once paid, and the mid-meal wheel turns diners into ',
+      subtitleHighlight1: 'Google reviews',
+      subtitleMiddle: ' and ',
+      subtitleHighlight2: 'loyal regulars',
+      subtitleAfter: '.',
       ctaPrimary: 'Request a Demo',
       ctaSecondary: 'Try Interactive Demo',
       proofs: [
